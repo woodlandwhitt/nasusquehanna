@@ -34,7 +34,7 @@ export function MeetingRow({ m, now, onOpen, showDay, countdown, distance }: Pro
         </span>
         <span className="row-text">
           <span className="row-name">{m.name}{isNew(known, m.id, now.getTime()) && <em className="flag">New</em>}</span>
-          <span className="row-where">{where}{distance !== undefined && <span className="row-dist">{distance.toFixed(distance < 10 ? 1 : 0)} mi</span>}</span>
+          <span className="row-where">{where}{distance !== undefined && <span className="row-dist">{distance < 0.1 ? 'Under 0.1' : distance.toFixed(distance < 10 ? 1 : 0)} mi</span>}</span>
           {until && <span className="row-until">{until}</span>}
           {tags.length > 0 && <span className="row-tags">{tags.map((x) => <span key={x}>{x}</span>)}</span>}
           {m.weeks.length > 0 && <span className="row-note">{m.comments || 'Not every week'}</span>}

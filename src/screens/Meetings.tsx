@@ -189,7 +189,7 @@ function FilterSheet({ meetings, filters, setFilters, shown, onNear, onClose }: 
       footer={
         <>
           <button className="btn" onClick={() => setFilters({ towns: [], kinds: [], near: false })}>Clear</button>
-          <button className="btn primary" onClick={onClose}>Show {shown} {shown === 1 ? 'meeting' : 'meetings'}</button>
+          <button className="btn primary" onClick={onClose}>Show {shown} this week</button>
         </>
       }
     >
