@@ -14,7 +14,7 @@ An Android app for finding NA meetings in the Susquehanna Area: Harford and Ceci
 - **Journal**: notes with writing prompts, goals (daily, number or checklist), and a log of the meetings you went to. It can be locked with the phone's fingerprint, face or PIN.
 - **Alerts**: before saved meetings, when a meeting is added or a saved one changes, a daily reading, daily goals, and clean time milestones.
 
-The meeting list, journal and meditations work offline. The two NA readings work offline once they have loaded that day.
+The meeting list, journal and meditations work offline. The app also saves the day's two NA readings in the background, so they are usually there without a signal too.
 
 Notes, goals and everything else personal stay on the phone. Uninstalling the app erases them, so use Settings, Save a backup first.
 

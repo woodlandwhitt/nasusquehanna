@@ -29,3 +29,11 @@ export function parseReading(html: string): Reading {
     closing: closing.replace(/^just for today:\s*/i, ''),
   };
 }
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** "December 22, 2026" to "2026-12-22", or '' when it isn't a date. */
+export function readingDay(date: string): string {
+  const m = /([a-z]+)\s+(\d{1,2}),?\s+(\d{4})/i.exec(date);
+  const month = m ? MONTHS.indexOf(m[1].toLowerCase()) + 1 : 0;
+  return m && month ? `${m[3]}-${String(month).padStart(2, '0')}-${m[2].padStart(2, '0')}` : '';
+}

@@ -436,6 +436,7 @@ h2 { font-size: 15px; font-weight: 700; padding: 20px var(--pad) 6px; }
 .orb span { font-size: 30px; font-weight: 700; font-stretch: 75%; }
 
 /* Readings extras */
+.note.ahead { margin: 0 0 16px; font-family: var(--ui); line-height: 1.4; }
 .page-top { display: flex; align-items: center; margin: -10px -10px 2px 0; }
 .page-top .page-date { flex: 1; }
 .page-top .icon-btn:disabled { opacity: 0.35; }

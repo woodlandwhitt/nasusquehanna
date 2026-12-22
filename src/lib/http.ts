@@ -14,6 +14,10 @@ export async function getJson(url: string): Promise<unknown> {
   return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
 }
 
+/** A page the background checker saved: its content type and its bytes in base64. */
+export const decodeSaved = (p: { type: string; body: string }) =>
+  decode(Uint8Array.from(atob(p.body), (c) => c.charCodeAt(0)), p.type);
+
 export async function getHtml(url: string): Promise<string> {
   if (!Capacitor.isNativePlatform()) {
     const r = await fetch(url);

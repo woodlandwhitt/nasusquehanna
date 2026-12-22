@@ -6,6 +6,7 @@ import { JFT_URL, SPAD_URL } from '../lib/config';
 import { blankNote } from '../lib/journal';
 import { useUi } from '../lib/ui';
 import { openUrl } from '../lib/open';
+import { readingDay } from '../lib/readings';
 import { loadReading, updateSettings, useStore, type ReadingKey } from '../lib/store';
 
 const PAGES: { id: ReadPage; label: string }[] = [
@@ -55,6 +56,7 @@ function DailyPage({ id, now }: { id: ReadingKey; now: Date }) {
         <button className="icon-btn" aria-label="Smaller text" disabled={size <= 0} onClick={() => void updateSettings({ textSize: size - 1 })}><AArrowDown size={24} aria-hidden /></button>
         <button className="icon-btn" aria-label="Bigger text" disabled={size >= 3} onClick={() => void updateSettings({ textSize: size + 1 })}><AArrowUp size={24} aria-hidden /></button>
       </div>
+      {readingDay(r.date) > today && <p className="note ahead">na.org has already turned to tomorrow's page. Yours will match the day again in the morning.</p>}
       <h1>{r.title}</h1>
       <blockquote><p>{r.quote}</p><cite>{r.source}</cite></blockquote>
       {r.body.map((p, i) => <p key={i}>{p}</p>)}

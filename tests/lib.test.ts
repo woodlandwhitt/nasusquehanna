@@ -6,7 +6,7 @@ import { readBackup } from '../src/lib/backup';
 import { SESSIONS, breathAt, stepAt } from '../src/lib/sessions';
 import { MEDITATIONS, meditationFor } from '../src/lib/meditations';
 import { buildAlerts } from '../src/lib/notify';
-import { parseReading } from '../src/lib/readings';
+import { parseReading, readingDay } from '../src/lib/readings';
 import { canCheckIn, clockText, isLive, isOver, miles, nextStart, reminderSlot, untilText, upcoming } from '../src/lib/time';
 import type { Settings } from '../src/lib/types';
 
@@ -156,6 +156,11 @@ describe('readings', () => {
       date: 'December 22, 2026', title: 'Sample title', page: 'Page 1', quote: 'A sample quote.', source: 'Sample source',
       body: ['First part\u2014with a dash.', 'Second part.'], closing: 'A sample closing.',
     });
+  });
+  it('reads the printed date', () => {
+    expect(readingDay('December 23, 2026')).toBe('2026-12-23');
+    expect(readingDay('January 1, 2027')).toBe('2027-01-01');
+    expect(readingDay('Just for Today')).toBe('');
   });
   it('fails loudly on a different page', () => {
     expect(() => parseReading('<html><body>Down for maintenance</body></html>')).toThrow();

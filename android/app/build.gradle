@@ -4,11 +4,13 @@ def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 
-// The feed address lives in src/lib/config.ts, so the app and the background checker never disagree.
+// The addresses live in src/lib/config.ts, so the app and the background checker never disagree.
+def setting(name) {
+    return (file("../../src/lib/config.ts").text =~ /${name} = '([^']+)'/)[0][1]
+}
 def feedUrl() {
-    def config = file("../../src/lib/config.ts").text
-    def root = (config =~ /BMLT_ROOT = '([^']+)'/)[0][1]
-    def area = (config =~ /SERVICE_BODY_ID = (\d+)/)[0][1]
+    def root = setting('BMLT_ROOT')
+    def area = (file("../../src/lib/config.ts").text =~ /SERVICE_BODY_ID = (\d+)/)[0][1]
     return "${root}client_interface/json/?switcher=GetSearchResults&services=${area}&recursive=1&get_used_formats=1&sort_keys=weekday_tinyint,start_time"
 }
 
@@ -21,6 +23,8 @@ android {
         versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
         versionName new groovy.json.JsonSlurper().parse(file("../../package.json")).version
         buildConfigField "String", "FEED_URL", "\"${feedUrl()}\""
+        buildConfigField "String", "JFT_URL", "\"${setting('JFT_URL')}\""
+        buildConfigField "String", "SPAD_URL", "\"${setting('SPAD_URL')}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { Preferences } from '@capacitor/preferences';
 import { FEED_URL, JFT_URL, SPAD_URL } from './config';
 import { mergeKnown, parseFeed } from './bmlt';
-import { getHtml, getJson } from './http';
-import { parseReading } from './readings';
+import { decodeSaved, getHtml, getJson } from './http';
+import { parseReading, readingDay } from './readings';
 import { todayIso } from './clean';
 import type { Format, Known, Meeting, Reading, Saved, Settings } from './types';
 import { blankNote, newId, type Goal, type Note, type Person, type Sitting, type Visit } from './journal';
@@ -101,14 +101,13 @@ export const clearToast = () => set({ toast: null });
 const resync = () => syncAlerts(state).catch((e) => console.warn('Could not update alerts', e));
 
 export async function init() {
-  const [feed, known, saved, settings, clean, welcomed, readings] = await Promise.all([
+  const [feed, known, saved, settings, clean, welcomed] = await Promise.all([
     load('feed', { raw: null as unknown, at: 0 }),
     load<Known>('known', {}),
     load<Record<string, Saved>>('saved', {}),
     load<Partial<Settings>>('settings', {}),
     load('clean', ''),
     load('welcomed', false),
-    load('readings', { jft: emptySlot(), spad: emptySlot() }),
   ]);
   const mine = Object.fromEntries(await Promise.all(MINE.map(async (k) => [k, await load<unknown[]>(k, [])]))) as unknown as Mine;
   let raw = feed.raw;
@@ -120,9 +119,10 @@ export async function init() {
     console.warn('Saved list could not be read', e);
   }
   set({
-    ...list, updated: feed.at, known, saved, clean, welcomed, readings, ...mine,
+    ...list, updated: feed.at, known, saved, clean, welcomed, ...mine,
     settings: { ...state.settings, ...settings }, ready: true,
   });
+  void clearOldReadings();
   window.addEventListener('online', () => void catchUp());
   await refresh();
   resync();
@@ -303,23 +303,45 @@ export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean
 
 const READING_URLS: Record<ReadingKey, string> = { jft: JFT_URL, spad: SPAD_URL };
 
-/** Loads today's page from na.org. Only the latest one is kept, for reading offline later that day. */
+/**
+ * Today's page. na.org turns to the next day's Just for Today in the middle of the
+ * afternoon here, so pages are kept by the date printed on them. The background
+ * checker saves them too, under "page.", which usually means today's is already here.
+ */
 export async function loadReading(key: ReadingKey, force = false) {
   const slot = state.readings[key];
   const day = todayIso();
   if (slot.status === 'loading' || (!force && slot.day === day && slot.reading)) return;
-  const put = (s: ReadingSlot) => set({ readings: { ...state.readings, [key]: s } });
-  put({ day, reading: null, status: 'loading' });
+  const show = (s: ReadingSlot) => set({ readings: { ...state.readings, [key]: s } });
+  show({ day, reading: null, status: 'loading' });
+  const kept = await keptReading(key, day);
+  if (kept) return show({ day, reading: kept, status: 'ready' });
   try {
     const reading = parseReading(await getHtml(READING_URLS[key]));
-    put({ day, reading, status: 'ready' });
-    await save('readings', {
-      jft: settled(state.readings.jft),
-      spad: settled(state.readings.spad),
-    });
+    show({ day, reading, status: 'ready' });
+    const printed = readingDay(reading.date);
+    if (printed >= day) await save(`reading.${key}.${printed}`, reading);
   } catch (e) {
     console.warn('Reading failed to load', key, e);
-    put({ day, reading: null, status: 'error' });
+    show({ day, reading: null, status: 'error' });
   }
 }
-const settled = (s: ReadingSlot): ReadingSlot => (s.reading ? { ...s, status: 'ready' } : emptySlot());
+
+async function keptReading(key: ReadingKey, day: string): Promise<Reading | null> {
+  const mine = await load<Reading | null>(`reading.${key}.${day}`, null);
+  if (mine) return mine;
+  const page = await load<{ type: string; body: string } | null>(`page.${key}.${day}`, null);
+  try {
+    return page && parseReading(decodeSaved(page));
+  } catch {
+    return null;
+  }
+}
+
+/** Past readings are not kept. */
+async function clearOldReadings() {
+  const today = todayIso();
+  const { keys } = await Preferences.keys();
+  const old = keys.filter((k) => /^(reading|page)\./.test(k) && k.slice(-10) < today);
+  await Promise.all([...old, 'readings'].map((key) => Preferences.remove({ key })));
+}
