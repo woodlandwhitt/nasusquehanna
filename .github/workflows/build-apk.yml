@@ -31,6 +31,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+            package-lock.json
 
       - name: Install packages
         run: npm ci
@@ -77,7 +82,13 @@ jobs:
       - name: Build the APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          # Library downloads fail now and then, so try up to three times.
+          for try in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --stacktrace && break
+            [ "$try" = 3 ] && exit 1
+            echo "::notice::Build attempt $try failed, trying again"
+            sleep $((try * 30))
+          done
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/NA-Susquehanna.apk"
         working-directory: android
 
