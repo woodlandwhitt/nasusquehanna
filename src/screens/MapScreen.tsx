@@ -64,6 +64,7 @@ export function MapScreen({ meetings, now, dark, spot, setSpot }: Props) {
   const map = useRef<maplibre.Map | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [finding, setFinding] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   const places = useMemo(() => group(meetings), [meetings.map((m) => m.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -132,8 +133,10 @@ export function MapScreen({ meetings, now, dark, spot, setSpot }: Props) {
   }, [spot, status]);
 
   const findMe = async () => {
+    setFinding(true);
     const at = await locate();
-    if (!at) return toast('Location is off. Allow it for this app in Android settings.');
+    setFinding(false);
+    if (typeof at === 'string') return toast(at);
     setSpot(at);
     map.current?.easeTo({ center: [at.lng, at.lat], zoom: 11 });
   };
@@ -145,7 +148,7 @@ export function MapScreen({ meetings, now, dark, spot, setSpot }: Props) {
   return (
     <div className="map-screen">
       <div className="map" ref={box} />
-      <button className="btn locate" onClick={() => void findMe()} aria-label="Show my location"><LocateFixed size={22} aria-hidden /></button>
+      <button className="btn locate" disabled={finding} onClick={() => void findMe()} aria-label="Show my location"><LocateFixed size={22} aria-hidden /></button>
       {status === 'ready' && places.length === 0 && <p className="map-error">No meetings to show. Try another day or fewer filters.</p>}
       {status === 'error' && (
         <div className="map-error">

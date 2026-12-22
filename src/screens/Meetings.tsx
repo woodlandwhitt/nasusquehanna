@@ -163,7 +163,7 @@ export function Meetings({ now, dark, spot, setSpot }: Props) {
           onNear={async (near) => {
             if (!near) return setFilters({ ...filters, near });
             const at = spot ?? (await locate());
-            if (!at) return toast('Location is off. Allow it for this app in Android settings.');
+            if (typeof at === 'string') return toast(at);
             setSpot(at);
             setFilters({ ...filters, near: true });
           }}
@@ -176,8 +176,10 @@ export function Meetings({ now, dark, spot, setSpot }: Props) {
 
 function FilterSheet({ meetings, filters, setFilters, shown, onNear, onClose }: {
   meetings: Meeting[]; filters: Filters; setFilters: (f: Filters) => void; shown: number;
-  onNear: (near: boolean) => void; onClose: () => void;
+  onNear: (near: boolean) => Promise<void>; onClose: () => void;
 }) {
+  const [finding, setFinding] = useState(false);
+  const near = async () => { setFinding(true); await onNear(true); setFinding(false); };
   const towns = [...new Set(meetings.map((m) => m.town).filter(Boolean))].sort();
   const kinds = KINDS.filter((k) => meetings.some(k.test));
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -193,8 +195,8 @@ function FilterSheet({ meetings, filters, setFilters, shown, onNear, onClose }: 
     >
       <h3>Order</h3>
       <div className="chips">
-        <button aria-pressed={!filters.near} onClick={() => onNear(false)}>By time</button>
-        <button aria-pressed={filters.near} onClick={() => onNear(true)}>Closest first</button>
+        <button aria-pressed={!filters.near} onClick={() => void onNear(false)}>By time</button>
+        <button aria-pressed={filters.near} disabled={finding} onClick={() => void near()}>{finding ? 'Finding you' : 'Closest first'}</button>
       </div>
       <h3>Kind of meeting</h3>
       <div className="chips">
