@@ -1,0 +1,7 @@
+node_modules
+dist
+public/seed.json
+*.local
+.DS_Store
+*.jks
+*.keystore
