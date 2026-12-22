@@ -304,27 +304,36 @@ export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean
 const READING_URLS: Record<ReadingKey, string> = { jft: JFT_URL, spad: SPAD_URL };
 
 /**
- * Today's page. na.org turns to the next day's Just for Today in the middle of the
- * afternoon here, so pages are kept by the date printed on them. The background
- * checker saves them too, under "page.", which usually means today's is already here.
+ * Today's page. na.org sometimes answers with another day's, so pages are kept by the
+ * date printed on them, and a wrong one is asked for again. The background checker
+ * saves them too, under "page.", which usually means today's is already here.
  */
 export async function loadReading(key: ReadingKey, force = false) {
   const slot = state.readings[key];
   const day = todayIso();
-  if (slot.status === 'loading' || (!force && slot.day === day && slot.reading)) return;
+  if (slot.status === 'loading' || (!force && slot.reading && readingDay(slot.reading.date) === day)) return;
   const show = (s: ReadingSlot) => set({ readings: { ...state.readings, [key]: s } });
-  show({ day, reading: null, status: 'loading' });
+  // A page for the wrong day stays up while a better one is looked for.
+  const other = slot.day === day ? slot.reading : null;
+  show({ day, reading: other, status: 'loading' });
   const kept = await keptReading(key, day);
   if (kept) return show({ day, reading: kept, status: 'ready' });
-  try {
-    const reading = parseReading(await getHtml(READING_URLS[key]));
-    show({ day, reading, status: 'ready' });
-    const printed = readingDay(reading.date);
-    if (printed >= day) await save(`reading.${key}.${printed}`, reading);
-  } catch (e) {
-    console.warn('Reading failed to load', key, e);
-    show({ day, reading: null, status: 'error' });
+  let found: Reading | null = other;
+  for (const pause of [0, 800, 2500]) {
+    await new Promise((r) => setTimeout(r, pause));
+    try {
+      // The date in the address steers around an out-of-step copy; the page itself ignores it.
+      const reading = parseReading(await getHtml(pause ? `${READING_URLS[key]}?day=${day}` : READING_URLS[key]));
+      const printed = readingDay(reading.date);
+      if (printed >= day) await save(`reading.${key}.${printed}`, reading);
+      found = reading;
+      if (printed === day) break;
+    } catch (e) {
+      console.warn('Reading failed to load', key, e);
+      break;
+    }
   }
+  show({ day, reading: found, status: found ? 'ready' : 'error' });
 }
 
 async function keptReading(key: ReadingKey, day: string): Promise<Reading | null> {

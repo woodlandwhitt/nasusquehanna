@@ -100,8 +100,8 @@ public class MeetingWatchWorker extends Worker {
     }
 
     /**
-     * Keeps the day's reading for the app, filed under the date printed on it. na.org moves on to
-     * the next day in the afternoon, Eastern time, so fetching only when the app opens can be too late.
+     * Keeps the day's reading for the app, filed under the date printed on it, because
+     * na.org sometimes answers with the next day's page.
      */
     private void savePage(SharedPreferences prefs, String key, String address) {
         try {

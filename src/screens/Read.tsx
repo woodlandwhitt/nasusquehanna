@@ -56,7 +56,7 @@ function DailyPage({ id, now }: { id: ReadingKey; now: Date }) {
         <button className="icon-btn" aria-label="Smaller text" disabled={size <= 0} onClick={() => void updateSettings({ textSize: size - 1 })}><AArrowDown size={24} aria-hidden /></button>
         <button className="icon-btn" aria-label="Bigger text" disabled={size >= 3} onClick={() => void updateSettings({ textSize: size + 1 })}><AArrowUp size={24} aria-hidden /></button>
       </div>
-      {readingDay(r.date) > today && <p className="note ahead">na.org has already turned to tomorrow's page. Yours will match the day again in the morning.</p>}
+      {readingDay(r.date) !== today && <p className="note ahead">na.org is showing a different day right now. Open this page again later for today's.</p>}
       <h1>{r.title}</h1>
       <blockquote><p>{r.quote}</p><cite>{r.source}</cite></blockquote>
       {r.body.map((p, i) => <p key={i}>{p}</p>)}
