@@ -103,8 +103,23 @@ export async function init() {
     ...list, updated: feed.at, known, saved, clean, welcomed, readings,
     settings: { ...state.settings, ...settings }, ready: true,
   });
+  window.addEventListener('online', () => void catchUp());
   await refresh();
   resync();
+  // Phones often open an app a moment before the connection is ready.
+  for (const pause of [3_000, 10_000]) {
+    if (!state.failed && !readingFailed()) break;
+    await new Promise((r) => setTimeout(r, pause));
+    await catchUp();
+  }
+}
+
+const readingFailed = () => state.readings.jft.status === 'error' || state.readings.spad.status === 'error';
+
+/** Loads whatever is missing or out of date. */
+async function catchUp() {
+  const stale = state.failed || Date.now() - state.updated > 60 * 60_000;
+  await Promise.all([stale ? refresh() : null, loadReading('jft'), loadReading('spad')]);
 }
 
 /** Called when the app comes back to the front. */
@@ -112,7 +127,7 @@ export async function resume() {
   if (!state.ready) return;
   // The background checker may have written while the app was closed.
   set({ known: await load<Known>('known', state.known) });
-  if (Date.now() - state.updated > 60 * 60_000) await refresh();
+  await catchUp();
   resync();
 }
 

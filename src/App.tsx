@@ -58,10 +58,12 @@ export function App() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    // The Today header is dark in both themes, so its status bar needs light icons.
-    const light = dark || tab === 'today';
+    // Newer WebViews draw behind the status bar, so its icons follow our header (always dark on Today).
+    // Older ones sit below it, over a window that follows the phone's own theme.
+    const behind = parseFloat(getComputedStyle(document.querySelector('.probe')!).height) > 0;
+    const light = behind ? dark || tab === 'today' : matchMedia('(prefers-color-scheme: dark)').matches;
     void SystemBars.setStyle({ style: light ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
-  }, [dark, tab]);
+  }, [dark, tab, s.ready]);
 
   useEffect(() => {
     const handles = [
@@ -87,10 +89,11 @@ export function App() {
   }, [go]);
 
   const open = s.meetings.find((m) => m.id === openId);
-  if (!s.ready) return <div className="app" />;
+  if (!s.ready) return <div className="app"><i className="probe" /></div>;
 
   return (
     <div className="app">
+      <i className="probe" aria-hidden />
       <main className="screen" key={tab === 'map' ? 'map' : 'page'}>
         {tab === 'today' && <Today now={now} onOpen={setOpenId} go={go} />}
         {tab === 'meetings' && <Meetings now={now} spot={spot} setSpot={setSpot} onOpen={setOpenId} />}
