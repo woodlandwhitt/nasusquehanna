@@ -10,6 +10,7 @@ const native = () => Capacitor.isNativePlatform();
 // Number ranges for each kind of alert. MeetingWatchWorker.java uses 5,000 to 5,999.
 const DAILY_ID = 1;
 const MILESTONE_ID = 100;
+const GOAL_ID = 10_000;
 const WEEKLY_BASE = 1_000_000;
 const DATED_BASE = 100_000_000;
 
@@ -36,12 +37,13 @@ async function channels() {
     LocalNotifications.createChannel({ id, name, description, importance: 4, visibility: 0 });
   await make('meetings', 'Meeting reminders', 'Before meetings you asked to be reminded about');
   await make('daily', 'Daily reading', 'Once a day at the time you choose');
+  await make('goals', 'Goal reminders', 'For daily goals you asked to be reminded about');
   await make('milestones', 'Clean time', 'On your clean time milestones');
 }
 
 const place = (m: Meeting) => m.venue || m.street || (m.online ? 'Online' : m.town);
 
-export function buildAlerts(state: Pick<State, 'meetings' | 'saved' | 'settings' | 'clean'>, now: Date): LocalNotificationSchema[] {
+export function buildAlerts(state: Pick<State, 'meetings' | 'saved' | 'settings' | 'clean' | 'goals'>, now: Date): LocalNotificationSchema[] {
   const out: LocalNotificationSchema[] = [];
   const { lead, daily, dailyTime } = state.settings;
 
@@ -82,6 +84,19 @@ export function buildAlerts(state: Pick<State, 'meetings' | 'saved' | 'settings'
       extra: { tab: 'read' },
     });
   }
+
+  state.goals.filter((g) => g.kind === 'habit' && g.remind && !g.finished).forEach((g, i) => {
+    const [hour, minute] = g.remind.split(':').map(Number);
+    out.push({
+      id: GOAL_ID + i,
+      title: 'A goal for today',
+      // Titles stay off the notification when the journal is locked.
+      body: state.settings.lock ? 'Open your journal to see it.' : g.title,
+      channelId: 'goals',
+      schedule: { on: { hour, minute, second: 0 }, allowWhileIdle: true },
+      extra: { tab: 'journal' },
+    });
+  });
 
   if (state.settings.milestones && state.clean) {
     milestones(state.clean, todayIso(now))

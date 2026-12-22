@@ -79,3 +79,18 @@ export function upcoming(m: Meeting, now: Date, count: number): Date[] {
   }
   return out;
 }
+
+/** From half an hour before it starts until the end of that day. */
+export function canCheckIn(m: Meeting, now: Date): boolean {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, m.start);
+  return m.day === now.getDay() && meetsInWeek(m, day) && now.getTime() >= day.getTime() - 30 * MIN;
+}
+
+/** The last time it met, today included once it is about to start. */
+export function lastMet(m: Meeting, now: Date): Date {
+  for (let back = 0; back < 70; back++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 0, m.start);
+    if (d.getDay() === m.day && meetsInWeek(m, d) && now.getTime() >= d.getTime() - 30 * MIN) return d;
+  }
+  return now;
+}

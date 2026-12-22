@@ -7,8 +7,9 @@ import { MeetingRow } from '../components/MeetingRow';
 import { Sheet } from '../components/Sheet';
 import { MAP_STYLE } from '../lib/config';
 import { locate, type Spot } from '../lib/hooks';
-import { DAYS, DAYS_SHORT } from '../lib/time';
+import { isLive } from '../lib/time';
 import { toast, useStore } from '../lib/store';
+import { useUi } from '../lib/ui';
 import type { Meeting } from '../lib/types';
 
 maplibre.setWorkerUrl(workerUrl);
@@ -43,26 +44,31 @@ async function loadStyle(dark: boolean): Promise<maplibre.StyleSpecification> {
   return style as unknown as maplibre.StyleSpecification;
 }
 
+/** Where the map was left, so it comes back to the same spot. */
+let camera: { center: [number, number]; zoom: number } | null = null;
+/** Once someone moves the map themselves, it only reframes when nothing would be showing. */
+let moved = false;
+
 interface Props {
-  active: boolean;
+  meetings: Meeting[];
   now: Date;
   dark: boolean;
   spot: Spot | null;
   setSpot: (s: Spot | null) => void;
-  onOpen: (id: string) => void;
 }
 
-export function MapScreen({ active, now, dark, spot, setSpot, onOpen }: Props) {
-  const { meetings } = useStore();
+export function MapScreen({ meetings, now, dark, spot, setSpot }: Props) {
+  const { saved } = useStore();
+  const { openMeeting: onOpen } = useUi();
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibre.Map | null>(null);
-  const [day, setDay] = useState<number | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const framed = useRef(false);
 
-  const places = useMemo(() => group(day === null ? meetings : meetings.filter((m) => m.day === day)), [meetings, day]);
+  const places = useMemo(() => group(meetings), [meetings.map((m) => m.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Redraw pins when one starts or ends, not on every tick of the clock.
+  const liveKey = places.map((p) => (p.meetings.some((m) => isLive(m, now)) ? 1 : 0)).join('');
 
   useEffect(() => {
     let stop = false;
@@ -73,10 +79,12 @@ export function MapScreen({ active, now, dark, spot, setSpot, onOpen }: Props) {
         if (map.current) map.current.setStyle(style);
         else {
           map.current = new maplibre.Map({
-            container: box.current, style, center: [-76.08, 39.57], zoom: 9.2, minZoom: 6, maxZoom: 18,
+            container: box.current, style, center: camera?.center ?? [-76.08, 39.57], zoom: camera?.zoom ?? 9.2, minZoom: 6, maxZoom: 18,
             attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false,
           });
           map.current.touchZoomRotate.disableRotation();
+          const m = map.current;
+          m.on('moveend', (e) => { if (e.originalEvent) moved = true; camera = { center: m.getCenter().toArray(), zoom: m.getZoom() }; });
         }
         setStatus('ready');
       })
@@ -88,28 +96,31 @@ export function MapScreen({ active, now, dark, spot, setSpot, onOpen }: Props) {
   }, [dark, attempt]);
 
   useEffect(() => () => { map.current?.remove(); map.current = null; }, []);
-  useEffect(() => { if (active) map.current?.resize(); }, [active, status]);
 
   useEffect(() => {
     const m = map.current;
     if (!m || status !== 'ready') return;
     const markers = places.map((p) => {
       const el = document.createElement('button');
-      el.className = 'pin';
+      const live = p.meetings.some((x) => isLive(x, now));
+      el.className = `pin${live ? ' live' : ''}${p.meetings.some((x) => saved[x.id]) ? ' starred' : ''}`;
       el.textContent = String(p.meetings.length);
       const first = p.meetings[0];
       el.setAttribute('aria-label', `${first.venue || first.street || first.name}, ${first.town}. ${p.meetings.length} meetings`);
       el.addEventListener('click', (e) => { e.stopPropagation(); setPlace(p); });
       return new maplibre.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(m);
     });
-    if (places.length && !framed.current) {
-      framed.current = true;
+    const view = m.getBounds();
+    const inside = places.filter((p) => view.contains([p.lng, p.lat])).length;
+    if (places.length && (!camera || inside === 0 || (!moved && inside < places.length))) {
       const b = new maplibre.LngLatBounds();
       places.forEach((p) => b.extend([p.lng, p.lat]));
-      m.fitBounds(b, { padding: { top: 90, bottom: 40, left: 36, right: 36 }, animate: false });
+      const first = !camera;
+      m.fitBounds(b, { padding: { top: 60, bottom: 40, left: 40, right: 40 }, maxZoom: 12, animate: !first });
     }
     return () => markers.forEach((k) => k.remove());
-  }, [places, status]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [places, status, liveKey, saved]);
 
   useEffect(() => {
     const m = map.current;
@@ -134,16 +145,11 @@ export function MapScreen({ active, now, dark, spot, setSpot, onOpen }: Props) {
   return (
     <div className="map-screen">
       <div className="map" ref={box} />
-      <div className="days map-days" role="group" aria-label="Day">
-        <button aria-pressed={day === null} onClick={() => setDay(null)}><span>All</span></button>
-        {DAYS_SHORT.map((d, i) => (
-          <button key={d} aria-pressed={day === i} aria-label={DAYS[i]} className={i === now.getDay() ? 'is-today' : ''} onClick={() => setDay(i)}><span>{d}</span></button>
-        ))}
-      </div>
       <button className="btn locate" onClick={() => void findMe()} aria-label="Show my location"><LocateFixed size={22} aria-hidden /></button>
+      {status === 'ready' && places.length === 0 && <p className="map-error">No meetings to show. Try another day or fewer filters.</p>}
       {status === 'error' && (
         <div className="map-error">
-          <p>The map needs an internet connection. The Meetings tab still works without one.</p>
+          <p>The map needs an internet connection. The list still works without one.</p>
           <button className="btn primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
         </div>
       )}

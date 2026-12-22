@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { isNew, mergeKnown, normalize, parseFeed, parseWeeks } from '../src/lib/bmlt';
 import { addMonths, breakdownText, daysBetween, milestones, progress } from '../src/lib/clean';
+import { blankGoal, blankNote, countNow, findNotes, goalStatus, streak } from '../src/lib/journal';
+import { readBackup } from '../src/lib/backup';
+import { SESSIONS, breathAt, stepAt } from '../src/lib/sessions';
 import { MEDITATIONS, meditationFor } from '../src/lib/meditations';
 import { buildAlerts } from '../src/lib/notify';
 import { parseReading } from '../src/lib/readings';
-import { clockText, isLive, isOver, miles, nextStart, reminderSlot, untilText, upcoming } from '../src/lib/time';
+import { canCheckIn, clockText, isLive, isOver, miles, nextStart, reminderSlot, untilText, upcoming } from '../src/lib/time';
 import type { Settings } from '../src/lib/types';
 
 const raw = (over: Record<string, string> = {}) => ({
@@ -17,7 +20,7 @@ const raw = (over: Record<string, string> = {}) => ({
 const service = () => normalize(raw({ id_bigint: '3087', weekday_tinyint: '5', start_time: '19:00:00', formats: 'ASM', comments: '2nd Thursday of every month' }));
 // Tuesday, December 22, 2026
 const tue = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
-const settings: Settings = { newMeetings: false, lead: 30, daily: false, dailyTime: '07:00', milestones: false, theme: 'system' };
+const settings: Settings = { newMeetings: false, lead: 30, daily: false, dailyTime: '07:00', milestones: false, theme: 'system', lock: false, textSize: 1, sound: 'none', voice: false };
 
 describe('meeting feed', () => {
   it('reads a meeting', () => {
@@ -102,16 +105,18 @@ describe('alerts', () => {
     const list = buildAlerts({
       meetings: [m, service()], saved: { '881': { remind: true }, '3087': { remind: true } },
       settings: { ...settings, daily: true, milestones: true }, clean: '2026-12-01',
+      goals: [blankGoal({ title: 'Read', remind: '07:30' }), blankGoal({ title: 'Done', remind: '08:00', finished: '2026-12-01' })],
     }, tue(12));
     const weekly = list.find((n) => n.extra?.meeting === '881')!;
     expect(weekly.schedule?.on).toEqual({ weekday: 3, hour: 19, minute: 30, second: 0 });
     expect(list.filter((n) => n.extra?.meeting === '3087')).toHaveLength(3);
     expect(list.filter((n) => n.channelId === 'milestones')[0].title).toBe('30 days clean today');
+    expect(list.filter((n) => n.channelId === 'goals').map((n) => n.body)).toEqual(['Read']);
     expect(new Set(list.map((n) => n.id)).size).toBe(list.length);
     expect(Math.max(...list.map((n) => n.id))).toBeLessThan(2 ** 31);
   });
   it('leaves saved meetings alone when reminders are off', () => {
-    expect(buildAlerts({ meetings: [m], saved: { '881': { remind: false } }, settings, clean: '' }, tue(12))).toEqual([]);
+    expect(buildAlerts({ meetings: [m], saved: { '881': { remind: false } }, settings, clean: '', goals: [] }, tue(12))).toEqual([]);
   });
 });
 
@@ -159,5 +164,88 @@ describe('readings', () => {
     expect(MEDITATIONS).toHaveLength(31);
     const titles = Array.from({ length: 31 }, (_, i) => meditationFor(new Date(2026, 11, 1 + i)).title);
     expect(new Set(titles).size).toBe(31);
+  });
+});
+
+describe('goals', () => {
+  const visit = (date: string) => ({ id: date, date, meeting: '', name: 'x' });
+  const none = { visits: [], sittings: [] };
+  it('counts days in a row without punishing an unfinished today', () => {
+    expect(streak(new Set(['2026-12-20', '2026-12-21']), '2026-12-22')).toBe(2);
+    expect(streak(new Set(['2026-12-20', '2026-12-21', '2026-12-22']), '2026-12-22')).toBe(3);
+    expect(streak(new Set(['2026-12-20']), '2026-12-22')).toBe(0);
+    expect(streak(new Set(['2026-02-28', '2026-03-01']), '2026-03-01')).toBe(2);
+  });
+  it('counts check-ins between the start and finish dates', () => {
+    const g = blankGoal({ kind: 'count', source: 'meetings', target: 2, created: '2026-12-10', due: '2026-12-31' });
+    const logs = { visits: ['2026-12-09', '2026-12-10', '2026-12-22', '2027-01-01'].map(visit), sittings: [] };
+    expect(countNow(g, logs)).toBe(2);
+    expect(goalStatus(g, logs, '2026-12-22').reached).toBe(true);
+  });
+  it('describes progress', () => {
+    const g = blankGoal({ kind: 'list', steps: [{ text: 'a', done: true }, { text: 'b', done: false }], due: '2026-12-23' });
+    expect(goalStatus(g, none, '2026-12-22')).toEqual({ ratio: 0.5, reached: false, text: '1 of 2, 1 day left' });
+    expect(goalStatus(blankGoal({ kind: 'list' }), none, '2026-12-22').reached).toBe(false);
+  });
+  it('allows check-in from half an hour before until the day ends', () => {
+    const m = normalize(raw());
+    expect(canCheckIn(m, tue(19, 29))).toBe(false);
+    expect(canCheckIn(m, tue(19, 30))).toBe(true);
+    expect(canCheckIn(m, tue(23, 50))).toBe(true);
+    expect(canCheckIn(service(), new Date(2026, 11, 24, 19))).toBe(false);
+  });
+});
+
+describe('notes and backups', () => {
+  it('searches and puts pinned notes first', () => {
+    const a = blankNote({ text: 'Called Mike', created: 1 });
+    const b = blankNote({ text: 'Step one\ncalled it unmanageable', created: 2, kind: 'step' });
+    expect(findNotes([a, b], '', 'all')).toEqual([b, a]);
+    expect(findNotes([{ ...a, pinned: true }, b], 'called', 'all')[0].id).toBe(a.id);
+    expect(findNotes([a, b], 'called', 'step')).toEqual([b]);
+  });
+  it('refuses files that are not backups and drops broken entries', () => {
+    expect(() => readBackup('hello')).toThrow('not a backup');
+    expect(() => readBackup('{"notes":[]}')).toThrow('not a backup');
+    const b = readBackup(JSON.stringify({
+      app: 'na-susquehanna', clean: 'soon', saved: { 881: { remind: true }, bad: {} },
+      notes: [{ id: '1', text: 'ok' }, { id: '2' }, null], goals: [{ id: '3', title: 'x', kind: 'habit', days: ['2026-12-01', 5] }, { id: '4', title: 'y', kind: '?' }],
+      visits: [{ id: '5', date: '2026-12-01' }, { id: '6', date: 'x' }],
+    }));
+    expect(b.clean).toBe('');
+    expect(Object.keys(b.saved)).toEqual(['881']);
+    expect(b.notes).toHaveLength(1);
+    expect(b.notes[0].kind).toBe('note');
+    expect(b.goals.map((g) => g.days)).toEqual([['2026-12-01']]);
+    expect(b.visits).toHaveLength(1);
+    expect(b.people).toEqual([]);
+  });
+});
+
+describe('meditation sessions', () => {
+  it('follows a breathing rhythm', () => {
+    const box = { in: 4, hold: 4, out: 4, rest: 4 };
+    expect(breathAt(box, 0)).toMatchObject({ name: 'in', left: 4, index: 0 });
+    expect(breathAt(box, 4)).toMatchObject({ name: 'hold', index: 1 });
+    expect(breathAt(box, 17.5)).toMatchObject({ name: 'in', left: 3, index: 4 });
+    expect(breathAt({ in: 4, hold: 0, out: 6, rest: 0 }, 9.9)).toMatchObject({ name: 'out', left: 1, index: 1 });
+  });
+  it('shows every step in order and ends on the last', () => {
+    const seen = Array.from({ length: 601 }, (_, t) => stepAt(12, t, 600));
+    expect([...new Set(seen)]).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  });
+  it('leaves time to hear each step', () => {
+    for (const s of SESSIONS) {
+      expect(s.steps.length > 0 || Boolean(s.breath), s.id).toBe(true);
+      const total = Math.min(...s.lengths) * 60;
+      const at = Array.from({ length: total }, (_, t) => stepAt(s.steps.length, t, total));
+      s.steps.forEach((text, i) => {
+        const seconds = at.filter((x) => x === i).length;
+        // About two words a second when read slowly aloud
+        expect(seconds, `${s.id} step ${i + 1}`).toBeGreaterThan(text.split(' ').length / 2);
+      });
+    }
+    expect(new Set(SESSIONS.map((s) => s.id)).size).toBe(SESSIONS.length);
   });
 });

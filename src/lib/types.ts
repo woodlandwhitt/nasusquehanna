@@ -1,3 +1,5 @@
+import type { SoundId } from './sound';
+
 export interface Meeting {
   id: string;
   /** 0 = Sunday */
@@ -57,6 +59,12 @@ export interface Settings {
   dailyTime: string;
   milestones: boolean;
   theme: 'system' | 'light' | 'dark';
+  /** Ask for the phone's lock before opening the journal */
+  lock: boolean;
+  /** Reading size, 0 to 3 */
+  textSize: number;
+  sound: SoundId;
+  voice: boolean;
 }
 
 export interface Reading {

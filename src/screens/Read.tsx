@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
+import { AArrowDown, AArrowUp, NotebookPen } from 'lucide-react';
 import type { ReadPage } from '../App';
 import { todayIso } from '../lib/clean';
 import { JFT_URL, SPAD_URL } from '../lib/config';
-import { meditationFor } from '../lib/meditations';
+import { blankNote } from '../lib/journal';
+import { useUi } from '../lib/ui';
 import { openUrl } from '../lib/open';
-import { loadReading, useStore, type ReadingKey } from '../lib/store';
+import { loadReading, updateSettings, useStore, type ReadingKey } from '../lib/store';
 
 const PAGES: { id: ReadPage; label: string }[] = [
-  { id: 'spad', label: 'Principle' },
+  { id: 'spad', label: 'Spiritual principle' },
   { id: 'jft', label: 'Just for Today' },
-  { id: 'meditation', label: 'Meditation' },
 ];
 const BOOK: Record<ReadingKey, { name: string; url: string }> = {
   jft: { name: 'Just for Today: Daily Meditations for Recovering Addicts', url: JFT_URL },
@@ -24,13 +25,16 @@ export function Read({ now, page, setPage }: { now: Date; page: ReadPage; setPag
           {PAGES.map((p) => <button key={p.id} aria-pressed={page === p.id} onClick={() => setPage(p.id)}>{p.label}</button>)}
         </div>
       </header>
-      {page === 'meditation' ? <Sitting now={now} /> : <DailyPage key={page} id={page} now={now} />}
+      <DailyPage key={page} id={page} now={now} />
     </div>
   );
 }
 
 function DailyPage({ id, now }: { id: ReadingKey; now: Date }) {
-  const slot = useStore().readings[id];
+  const { readings, settings } = useStore();
+  const ui = useUi();
+  const slot = readings[id];
+  const size = settings.textSize;
   const book = BOOK[id];
   const today = todayIso(now);
   useEffect(() => { void loadReading(id); }, [id, today]);
@@ -45,61 +49,21 @@ function DailyPage({ id, now }: { id: ReadingKey; now: Date }) {
     ) : <p className="empty">Loading today's page.</p>;
   }
   return (
-    <article className="page">
-      <p className="page-date">{r.date}</p>
+    <article className={`page size-${size}`}>
+      <div className="page-top">
+        <p className="page-date">{r.date}</p>
+        <button className="icon-btn" aria-label="Smaller text" disabled={size <= 0} onClick={() => void updateSettings({ textSize: size - 1 })}><AArrowDown size={24} aria-hidden /></button>
+        <button className="icon-btn" aria-label="Bigger text" disabled={size >= 3} onClick={() => void updateSettings({ textSize: size + 1 })}><AArrowUp size={24} aria-hidden /></button>
+      </div>
       <h1>{r.title}</h1>
       <blockquote><p>{r.quote}</p><cite>{r.source}</cite></blockquote>
       {r.body.map((p, i) => <p key={i}>{p}</p>)}
       {r.closing && <p className="closing">{id === 'jft' && <b>Just for Today: </b>}{r.closing}</p>}
+      <button className="btn primary wide" onClick={() => ui.openNote(blankNote({ kind: 'reading', prompt: `${r.title}, ${r.date}` }))}><NotebookPen size={19} aria-hidden />Write about this</button>
       <footer>
         <p>{r.page} of {book.name}. Copyright © NA World Services, Inc. All rights reserved. Shown live from na.org.</p>
         <button className="btn" onClick={() => openUrl(book.url)}>Open on na.org</button>
       </footer>
-    </article>
-  );
-}
-
-const IN = 4;
-const OUT = 6;
-
-function Sitting({ now }: { now: Date }) {
-  const m = meditationFor(now);
-  const [minutes, setMinutes] = useState(3);
-  const [elapsed, setElapsed] = useState<number | null>(null);
-  const began = useRef(0);
-  const running = elapsed !== null && elapsed < minutes * 60;
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => setElapsed(Math.floor((Date.now() - began.current) / 1000)), 250);
-    return () => clearInterval(t);
-  }, [running]);
-  const start = () => { began.current = Date.now(); setElapsed(0); };
-  const inhale = running && elapsed % (IN + OUT) < IN;
-  const left = running ? minutes * 60 - elapsed : 0;
-  const done = elapsed !== null && !running;
-  return (
-    <article className="page sitting">
-      <h1>{m.title}</h1>
-      <p>{m.text}</p>
-      <p className="closing">{m.thought}</p>
-      <div className={`breath${running ? (inhale ? ' in' : ' out') : ''}`}>
-        <i aria-hidden />
-        <div aria-live="off">
-          <b>{running ? (inhale ? 'Breathe in' : 'Breathe out') : done ? 'Well done' : 'Sit and breathe'}</b>
-          {running && <span>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
-        </div>
-      </div>
-      {running ? (
-        <button className="btn wide" onClick={() => setElapsed(null)}>End early</button>
-      ) : (
-        <>
-          <div className="chips center" role="group" aria-label="Length">
-            {[1, 3, 5, 10].map((n) => <button key={n} aria-pressed={n === minutes} onClick={() => { setMinutes(n); setElapsed(null); }}>{n} min</button>)}
-          </div>
-          <button className="btn primary wide" onClick={start}>{done ? 'Sit again' : 'Begin'}</button>
-        </>
-      )}
-      <footer><p>Written for this app. Not NA literature.</p></footer>
     </article>
   );
 }

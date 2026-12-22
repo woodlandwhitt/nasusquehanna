@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { Suspense, lazy, useMemo, useState } from 'react';
+import { List, Map as MapIcon, Search, SlidersHorizontal, X } from 'lucide-react';
 import { MeetingRow } from '../components/MeetingRow';
 import { Sheet } from '../components/Sheet';
 import { isNew } from '../lib/bmlt';
@@ -8,29 +8,37 @@ import { KINDS, rowTags } from '../lib/tags';
 import { DAYS, DAYS_SHORT, isOver, miles } from '../lib/time';
 import { refresh, toast, useStore } from '../lib/store';
 import type { Meeting } from '../lib/types';
+import { useUi } from '../lib/ui';
+
+// The map library is large, so it only loads when the map is opened.
+const MapScreen = lazy(() => import('./MapScreen').then((m) => ({ default: m.MapScreen })));
 
 type View = 'all' | 'saved' | 'new';
+type Day = number | 'all';
 interface Filters { towns: string[]; kinds: string[]; near: boolean }
 // Kept while the app is open so switching tabs doesn't lose your place.
-let memory: { filters: Filters; day: number | null; view: View } = { filters: { towns: [], kinds: [], near: false }, day: null, view: 'all' };
+let memory: { filters: Filters; day: Day | null; view: View; map: boolean } = { filters: { towns: [], kinds: [], near: false }, day: null, view: 'all', map: false };
 
 interface Props {
   now: Date;
+  dark: boolean;
   spot: Spot | null;
   setSpot: (s: Spot | null) => void;
-  onOpen: (id: string) => void;
 }
 
-export function Meetings({ now, spot, setSpot, onOpen }: Props) {
+export function Meetings({ now, dark, spot, setSpot }: Props) {
   const s = useStore();
+  const { openMeeting: onOpen } = useUi();
+  const [onMap, setOnMapState] = useState(memory.map);
   const [query, setQuery] = useState('');
   const [view, setViewState] = useState<View>(memory.view);
-  const [picked, setPicked] = useState<number | null>(memory.day);
+  const [picked, setPicked] = useState<Day | null>(memory.day);
   const [filters, setFiltersState] = useState(memory.filters);
   const [filtering, setFiltering] = useState(false);
-  const day = picked ?? now.getDay();
+  const day: Day = picked ?? now.getDay();
+  const setOnMap = (map: boolean) => setOnMapState((memory = { ...memory, map }).map);
   const setView = (v: View) => setViewState((memory = { ...memory, view: v }).view);
-  const setDay = (d: number) => setPicked((memory = { ...memory, day: d }).day);
+  const setDay = (d: Day) => setPicked((memory = { ...memory, day: d }).day);
   const setFilters = (f: Filters) => setFiltersState((memory = { ...memory, filters: f }).filters);
 
   const distance = (m: Meeting) =>
@@ -52,7 +60,7 @@ export function Meetings({ now, spot, setSpot, onOpen }: Props) {
     view === 'saved' ? s.saved[m.id] : view === 'new' ? isNew(s.known, m.id, now.getTime()) : true);
   const newCount = s.meetings.filter((m) => isNew(s.known, m.id, now.getTime())).length;
   const goneSaved = Object.keys(s.saved).filter((id) => !s.meetings.some((m) => m.id === id));
-  const wholeWeek = view !== 'all' || query.trim() !== '';
+  const wholeWeek = day === 'all' || view !== 'all' || query.trim() !== '';
   const count = (d: number) => matches.filter((m) => m.day === d).length;
   const active = filters.towns.length + filters.kinds.length + (filters.near ? 1 : 0);
 
@@ -86,11 +94,11 @@ export function Meetings({ now, spot, setSpot, onOpen }: Props) {
     if (view === 'saved' && !Object.keys(s.saved).length) return 'Tap the star on a meeting to keep it here.';
     if (view === 'new' && !newCount) return 'Meetings added to the area list show up here for 30 days.';
     if (active || query) return 'No meetings match. Try fewer filters or another word.';
-    return `No meetings on ${DAYS[day]}.`;
+    return day === 'all' ? 'No meetings match.' : `No meetings on ${DAYS[day]}.`;
   };
 
   return (
-    <div className="meetings">
+    <div className={`meetings${onMap ? ' mapped' : ''}`}>
       <header className="bar">
         <div className="search-line">
           <label className="search">
@@ -106,12 +114,14 @@ export function Meetings({ now, spot, setSpot, onOpen }: Props) {
           </button>
         </div>
         <div className="views" role="group" aria-label="Show">
-          <button aria-pressed={view === 'all'} onClick={() => setView('all')}>All meetings</button>
+          <button aria-pressed={view === 'all'} onClick={() => setView('all')}>All</button>
           <button aria-pressed={view === 'saved'} onClick={() => setView('saved')}>Saved <i>{Object.keys(s.saved).length}</i></button>
           <button aria-pressed={view === 'new'} onClick={() => setView('new')}>New <i>{newCount}</i></button>
+          <button className="btn swap" onClick={() => setOnMap(!onMap)}>{onMap ? <List size={18} aria-hidden /> : <MapIcon size={18} aria-hidden />}{onMap ? 'List' : 'Map'}</button>
         </div>
-        {!wholeWeek && (
-          <div className="days" role="group" aria-label="Day">
+        {view === 'all' && !query.trim() && (
+          <div className="days eight" role="group" aria-label="Day">
+            <button aria-pressed={day === 'all'} aria-label={`Whole week, ${matches.length} meetings`} onClick={() => setDay('all')}><span>All</span><b>{matches.length}</b></button>
             {DAYS_SHORT.map((d, i) => (
               <button key={d} aria-pressed={i === day} aria-label={`${DAYS[i]}, ${count(i)} meetings`} className={i === now.getDay() ? 'is-today' : ''} onClick={() => setDay(i)}>
                 <span>{d}</span><b>{count(i)}</b>
@@ -120,6 +130,12 @@ export function Meetings({ now, spot, setSpot, onOpen }: Props) {
           </div>
         )}
       </header>
+      {onMap ? (
+        <Suspense fallback={<p className="empty">Loading the map.</p>}>
+          <MapScreen meetings={wholeWeek ? inView : inView.filter((m) => m.day === day)} now={now} dark={dark} spot={spot} setSpot={setSpot} />
+        </Suspense>
+      ) : (
+      <>
       {list}
       {nothing && (
         <div className="empty">
@@ -138,6 +154,8 @@ export function Meetings({ now, spot, setSpot, onOpen }: Props) {
           {s.failed ? 'Could not reach the area list just now. ' : ''}
           {s.updated ? `List updated ${new Date(s.updated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.` : 'Showing the list that came with the app.'}
         </p>
+      )}
+      </>
       )}
       {filtering && (
         <FilterSheet

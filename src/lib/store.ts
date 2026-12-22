@@ -6,6 +6,7 @@ import { getHtml, getJson } from './http';
 import { parseReading } from './readings';
 import { todayIso } from './clean';
 import type { Format, Known, Meeting, Reading, Saved, Settings } from './types';
+import { blankNote, newId, type Goal, type Note, type Person, type Sitting, type Visit } from './journal';
 import { ensurePermission, hasPermission, syncAlerts } from './notify';
 
 export type ReadingKey = 'jft' | 'spad';
@@ -25,8 +26,19 @@ export interface State {
   clean: string;
   welcomed: boolean;
   readings: Record<ReadingKey, ReadingSlot>;
-  toast: { text: string; id: number } | null;
+  notes: Note[];
+  goals: Goal[];
+  visits: Visit[];
+  sittings: Sitting[];
+  people: Person[];
+  /** The journal has been unlocked since the app last came to the front */
+  unlocked: boolean;
+  toast: { text: string; id: number; undo?: () => void } | null;
 }
+
+/** Everything the person made themselves, which is also what a backup holds. */
+export const MINE = ['notes', 'goals', 'visits', 'sittings', 'people'] as const;
+export type Mine = Pick<State, (typeof MINE)[number]>;
 
 const emptySlot = (): ReadingSlot => ({ day: '', reading: null, status: 'idle' });
 
@@ -39,10 +51,16 @@ let state: State = {
   failed: false,
   known: {},
   saved: {},
-  settings: { newMeetings: false, lead: 30, daily: false, dailyTime: '07:00', milestones: false, theme: 'system' },
+  settings: { newMeetings: false, lead: 30, daily: false, dailyTime: '07:00', milestones: false, theme: 'system', lock: false, textSize: 1, sound: 'river', voice: true },
   clean: '',
   welcomed: false,
   readings: { jft: emptySlot(), spad: emptySlot() },
+  notes: [],
+  goals: [],
+  visits: [],
+  sittings: [],
+  people: [],
+  unlocked: false,
   toast: null,
 };
 
@@ -73,11 +91,12 @@ async function load<T>(key: string, fallback: T): Promise<T> {
 }
 
 let toastId = 0;
-export function toast(text: string) {
+export function toast(text: string, undo?: () => void) {
   const id = ++toastId;
-  set({ toast: { text, id } });
-  setTimeout(() => state.toast?.id === id && set({ toast: null }), 3500);
+  set({ toast: { text, id, undo } });
+  setTimeout(() => state.toast?.id === id && set({ toast: null }), undo ? 6000 : 3500);
 }
+export const clearToast = () => set({ toast: null });
 
 const resync = () => syncAlerts(state).catch((e) => console.warn('Could not update alerts', e));
 
@@ -91,6 +110,7 @@ export async function init() {
     load('welcomed', false),
     load('readings', { jft: emptySlot(), spad: emptySlot() }),
   ]);
+  const mine = Object.fromEntries(await Promise.all(MINE.map(async (k) => [k, await load<unknown[]>(k, [])]))) as unknown as Mine;
   let raw = feed.raw;
   if (!raw) raw = await fetch('./seed.json').then((r) => r.json()).catch(() => null);
   let list: Pick<State, 'meetings' | 'formats'> = { meetings: [], formats: {} };
@@ -100,7 +120,7 @@ export async function init() {
     console.warn('Saved list could not be read', e);
   }
   set({
-    ...list, updated: feed.at, known, saved, clean, welcomed, readings,
+    ...list, updated: feed.at, known, saved, clean, welcomed, readings, ...mine,
     settings: { ...state.settings, ...settings }, ready: true,
   });
   window.addEventListener('online', () => void catchUp());
@@ -154,8 +174,13 @@ export async function refresh(): Promise<boolean> {
 export async function toggleSaved(m: Meeting) {
   const saved = { ...state.saved };
   if (saved[m.id]) {
+    const before = saved[m.id];
     delete saved[m.id];
-    toast(`Removed ${m.name}`);
+    toast(`Removed ${m.name}`, () => {
+      const back = { ...state.saved, [m.id]: before };
+      set({ saved: back });
+      void save('saved', back).then(resync);
+    });
   } else {
     const remind = await hasPermission();
     saved[m.id] = { remind };
@@ -197,6 +222,83 @@ export async function setClean(clean: string) {
 export async function finishWelcome() {
   set({ welcomed: true });
   await save('welcomed', true);
+}
+
+/* Notes, goals and the rest of the journal */
+
+async function put<K extends (typeof MINE)[number]>(key: K, list: State[K]) {
+  set({ [key]: list } as unknown as Partial<State>);
+  await save(key, list);
+}
+const upsert = <T extends { id: string }>(list: T[], item: T): T[] =>
+  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list];
+const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((x) => x.id !== id);
+
+export const saveNote = (n: Note) => put('notes', upsert(state.notes, n));
+export function deleteNote(n: Note) {
+  void put('notes', without(state.notes, n.id));
+  if (n.text.trim()) toast('Note deleted', () => void saveNote(n));
+}
+
+export async function saveGoal(g: Goal) {
+  if (g.remind && g.kind === 'habit' && !(await ensurePermission())) {
+    toast('Saved without a reminder. Allow notifications in Android settings to add one.');
+    g = { ...g, remind: '' };
+  }
+  await put('goals', upsert(state.goals, g));
+  resync();
+}
+export async function deleteGoal(g: Goal) {
+  await put('goals', without(state.goals, g.id));
+  resync();
+  toast('Goal deleted', () => void saveGoal(g));
+}
+export function tickHabit(g: Goal, date: string) {
+  const days = g.days.includes(date) ? g.days.filter((d) => d !== date) : [...g.days, date].sort();
+  return put('goals', upsert(state.goals, { ...g, days }));
+}
+export const bumpGoal = (g: Goal, by: number) => put('goals', upsert(state.goals, { ...g, count: Math.max(0, g.count + by) }));
+export const tickStep = (g: Goal, i: number) =>
+  put('goals', upsert(state.goals, { ...g, steps: g.steps.map((x, k) => (k === i ? { ...x, done: !x.done } : x)) }));
+
+export async function addVisit(v: Omit<Visit, 'id'>) {
+  const visit = { ...v, id: newId() };
+  await put('visits', [visit, ...state.visits].sort((a, b) => b.date.localeCompare(a.date)));
+  toast(`Checked in to ${v.name}`, () => void put('visits', without(state.visits, visit.id)));
+}
+export function removeVisit(v: Visit) {
+  void put('visits', without(state.visits, v.id));
+  toast('Check-in removed', () => void put('visits', upsert(state.visits, v).sort((a, b) => b.date.localeCompare(a.date))));
+}
+export const addSitting = (x: Omit<Sitting, 'id'>) => put('sittings', [{ ...x, id: newId() }, ...state.sittings]);
+
+export const savePerson = (p: Person) =>
+  put('people', state.people.some((x) => x.id === p.id) ? upsert(state.people, p) : [...state.people, p]);
+export function deletePerson(p: Person) {
+  void put('people', without(state.people, p.id));
+  toast(`Removed ${p.name}`, () => void savePerson(p));
+}
+
+export const setUnlocked = (unlocked: boolean) => set({ unlocked });
+
+/** Adds a backup to what is here. Where both have the same item, the newer note or the backup's copy wins. */
+export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean?: string }) {
+  const notes = [...state.notes];
+  for (const n of b.notes ?? []) {
+    const i = notes.findIndex((x) => x.id === n.id);
+    if (i < 0) notes.push(blankNote(n));
+    else if (n.updated > notes[i].updated) notes[i] = n;
+  }
+  const merge = <T extends { id: string }>(mine: T[], theirs: T[] = []) => theirs.reduce((all, x) => upsert(all, x), mine);
+  const byDate = <T extends { date: string }>(list: T[]) => [...list].sort((x, y) => y.date.localeCompare(x.date));
+  const saved = { ...b.saved, ...state.saved };
+  set({ saved, clean: state.clean || b.clean || '' });
+  await Promise.all([
+    put('notes', notes), put('goals', merge(state.goals, b.goals)), put('people', merge(state.people, b.people)),
+    put('visits', byDate(merge(state.visits, b.visits))), put('sittings', byDate(merge(state.sittings, b.sittings))),
+    save('saved', saved), save('clean', state.clean),
+  ]);
+  resync();
 }
 
 const READING_URLS: Record<ReadingKey, string> = { jft: JFT_URL, spad: SPAD_URL };
