@@ -1,5 +1,5 @@
 // Saves today's meeting list into the app so it works offline from the first launch.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const cfg = readFileSync(new URL('../src/lib/config.ts', import.meta.url), 'utf8');
 const root = /BMLT_ROOT = '([^']+)'/.exec(cfg)[1];
@@ -11,6 +11,7 @@ try {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (!Array.isArray(data.meetings) || data.meetings.length === 0) throw new Error('the list came back empty');
+  mkdirSync(new URL('../public', import.meta.url), { recursive: true });
   writeFileSync(new URL('../public/seed.json', import.meta.url), JSON.stringify(data));
   console.log(`Saved ${data.meetings.length} meetings and ${data.formats?.length ?? 0} formats`);
 } catch (err) {
