@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, LifeBuoy, NotebookPen, Phone, Settings, Target } from 'lucide-react';
+import { ChevronRight, LifeBuoy, NotebookPen, Phone, Quote, Settings, Target } from 'lucide-react';
 import { CleanSheet } from '../components/CleanSheet';
 import { GoalRow } from '../components/GoalRow';
 import { GoalSheet } from '../components/GoalSheet';
@@ -7,6 +7,7 @@ import { People } from '../components/HelpSheet';
 import { MeetingRow } from '../components/MeetingRow';
 import { River } from '../components/River';
 import { breakdownText, daysBetween, progress, todayIso } from '../lib/clean';
+import { dailyPair } from '../lib/daily';
 import { HELPLINE } from '../lib/config';
 import { blankNote, goalStatus, type Goal } from '../lib/journal';
 import { meditationFor } from '../lib/meditations';
@@ -45,6 +46,7 @@ export function Today({ now }: { now: Date }) {
     if (slot.reading && slot.day === today) return slot.reading.title;
     return slot.status === 'error' ? 'Connect to the internet to load' : 'Loading';
   };
+  const { word, philosophy } = dailyPair(today);
   const daily = dailySession(meditationFor(now));
   const readings = [
     { name: 'Spiritual principle', title: title('spad'), open: () => go('read', 'spad') },
@@ -108,8 +110,23 @@ export function Today({ now }: { now: Date }) {
         <button className="btn" onClick={() => openNote(blankNote())}><NotebookPen size={18} aria-hidden />Write a note</button>
         <button className="btn" onClick={() => setGoal('new')}><Target size={18} aria-hidden />New goal</button>
       </div>
+      <button className="daily-preview" onClick={() => go('read', 'reflections')}>
+        <span className="preview-heading">
+          <span>
+            <span className="kicker">Word of the day</span>
+            <b>{word.title}</b>
+          </span>
+          <Bridge />
+        </span>
+        <span className="preview-meaning">{word.text}</span>
+        <span className="preview-quotes">
+          <Quote size={16} aria-hidden />
+          <span>Quotes from <i>Living Clean</i> and {philosophy.title}</span>
+          <ChevronRight size={18} aria-hidden />
+        </span>
+      </button>
       <section>
-        <h2>For today</h2>
+        <h2>Read and meditate</h2>
         <ul className="reads">
           {readings.map((r) => (
             <li key={r.name}>
@@ -143,5 +160,19 @@ export function Today({ now }: { now: Date }) {
       {goal && <GoalSheet goal={goal === 'new' ? null : goal} today={today} onClose={() => setGoal(null)} />}
       {editing && <CleanSheet onClose={() => setEditing(false)} />}
     </div>
+  );
+}
+
+/** The river crossing from the welcome screen, in miniature. */
+function Bridge() {
+  return (
+    <svg className="preview-bridge" viewBox="0 0 122 68" aria-hidden>
+      <circle cx="80" cy="24" r="18" fill="var(--lamp)" />
+      <path d="M0 46Q21 25 51 40T122 27V49H0Z" fill="var(--water)" />
+      <path d="M2 37H120M5 37L19 21H103L117 37H5M19 21L33 37L47 21L61 37L75 21L89 37L103 21M33 37V49M89 37V49"
+        stroke="var(--action)" strokeWidth="2.6" strokeLinejoin="round" fill="none" />
+      <path d="M7 51Q19 48 31 51T55 51T79 51T103 51T121 51M24 58Q36 55 48 58T72 58T96 58M44 64H64"
+        stroke="var(--action)" strokeWidth="2" strokeLinecap="round" fill="none" />
+    </svg>
   );
 }

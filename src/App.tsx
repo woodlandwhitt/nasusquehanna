@@ -4,9 +4,10 @@ import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { BookOpen, CalendarDays, Flower2, NotebookPen, Sunrise } from 'lucide-react';
 import { goBack, useNow, type Spot } from './lib/hooks';
+import { todayIso } from './lib/clean';
 import type { Note } from './lib/journal';
 import type { Session } from './lib/sessions';
-import { clearToast, getState, resume, setUnlocked, useStore, type ReadingKey } from './lib/store';
+import { clearToast, getState, loadLivingClean, resume, setUnlocked, useStore, type ReadingKey } from './lib/store';
 import { UiContext, type Ui } from './lib/ui';
 import { HelpSheet } from './components/HelpSheet';
 import { MeetingSheet } from './components/MeetingSheet';
@@ -21,7 +22,7 @@ import { Read } from './screens/Read';
 import { SettingsScreen } from './screens/SettingsScreen';
 
 export type Tab = 'today' | 'meetings' | 'read' | 'meditate' | 'journal' | 'settings';
-export type ReadPage = ReadingKey;
+export type ReadPage = ReadingKey | 'reflections';
 
 const TABS: { id: Tab; label: string; Icon: typeof Sunrise }[] = [
   { id: 'today', label: 'Today', Icon: Sunrise },
@@ -57,6 +58,8 @@ export function App() {
   const [note, setNote] = useState<Note | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [helping, setHelping] = useState(false);
+  const day = todayIso(now);
+  useEffect(() => { if (s.ready) void loadLivingClean(); }, [day, s.ready]);
 
   const go = useCallback((t: Tab, p?: ReadPage) => {
     setOpenId(null);
@@ -109,7 +112,7 @@ export function App() {
     <UiContext.Provider value={ui}>
     <div className="app">
       <i className="probe" aria-hidden />
-      <main className="screen" key={tab}>
+      <main className="screen" key={tab === 'read' ? page : tab}>
         {tab === 'today' && <Today now={now} />}
         {tab === 'meetings' && <Meetings now={now} dark={dark} spot={spot} setSpot={setSpot} />}
         {tab === 'read' && <Read now={now} page={page} setPage={setPage} />}

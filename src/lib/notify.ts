@@ -78,7 +78,7 @@ export function buildAlerts(state: Pick<State, 'meetings' | 'saved' | 'settings'
     out.push({
       id: DAILY_ID,
       title: 'Today\u2019s readings',
-      body: 'Just for Today, a spiritual principle, and a short meditation.',
+      body: 'Take a minute for today’s readings, quotes and word of the day.',
       channelId: 'daily',
       schedule: { on: { hour, minute, second: 0 }, allowWhileIdle: true },
       extra: { tab: 'read' },

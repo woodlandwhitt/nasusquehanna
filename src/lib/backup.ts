@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { todayIso } from './clean';
+import { readBookmark } from './daily';
 import { blankGoal, blankNote, type Goal, type Note, type Person, type Sitting, type Visit } from './journal';
 import { getState, MINE, type Mine } from './store';
 import type { Saved } from './types';
@@ -48,6 +49,7 @@ export function readBackup(text: string): Omit<Backup, 'made'> {
     version: 1,
     clean: isDate(raw.clean) ? raw.clean : '',
     saved,
+    bookmarks: list('bookmarks', readBookmark),
     notes: list<Note>('notes', (x) => (typeof x.text === 'string' ? { ...blankNote(), ...(x as Partial<Note>) } : null)),
     goals: list<Goal>('goals', (x) =>
       str(x.title) && ['habit', 'count', 'list'].includes(str(x.kind))

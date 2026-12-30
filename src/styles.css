@@ -220,8 +220,48 @@ h2 { font-size: 15px; font-weight: 700; padding: 20px var(--pad) 6px; }
 .page cite { display: block; margin-top: 6px; font: 500 14px/1.4 var(--ui); color: var(--ink-2); }
 .page .closing { margin-top: 20px; padding: 14px 16px; background: var(--mist); border-radius: 4px; font-weight: 550; }
 .page .btn { font-family: var(--ui); }
-.page footer { margin-top: 28px; font: 400 14px/1.45 var(--ui); color: var(--ink-2); }
-.page footer .btn { margin-top: 12px; color: var(--ink); }
+.page > footer { margin-top: 28px; font: 400 14px/1.45 var(--ui); color: var(--ink-2); }
+.page > footer .btn { margin-top: 12px; color: var(--ink); }
+
+/* Daily reflections */
+.kicker { display: block; padding: 0; font: 700 12px/1.4 var(--ui); letter-spacing: .085em; text-transform: uppercase; color: var(--action); }
+.daily-preview { display: block; width: calc(100% - 2 * var(--pad)); margin: 16px var(--pad) 0; border-radius: 10px; background: var(--mist); padding: 13px 16px 0; }
+.daily-preview:active { opacity: .8; }
+.preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.preview-heading b { display: block; margin-top: 3px; font: 660 clamp(23px, 6.8vw, 30px)/1.2 var(--book); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.preview-bridge { width: 29%; max-width: 112px; flex-shrink: 0; }
+.preview-meaning { display: block; margin: 7px 0 11px; }
+.preview-quotes { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 11px 0; font-size: 14px; font-weight: 600; color: var(--action); }
+.preview-quotes span { flex: 1; }
+.preview-quotes svg:first-child { fill: currentColor; }
+.read .views.even button { flex: 1 1 auto; min-width: 0; font-size: clamp(13px, 4vw, 15px); min-height: 46px; }
+.saved-toggle, .entry-actions button { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--action); font: 650 15px/1.35 var(--ui); }
+.saved-toggle { padding: 0 9px; }
+.saved-search { font: 400 16px/1.4 var(--ui); margin: 10px 0; }
+.reflection { padding: 8px 0 7px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.entry-head { display: flex; align-items: center; margin-right: -10px; }
+.entry-head .kicker { flex: 1; }
+.entry-head .icon-btn { color: var(--action); }
+.mark[aria-pressed='true'] svg { fill: var(--lamp); color: var(--ink); }
+.word > h3 { font: 660 min(1.68em, 8.6vw)/1.2 var(--book); letter-spacing: -.03em; margin: 0 0 7px; }
+.word > h3 span { font: italic 450 max(15px, .55em)/1.3 var(--book); color: var(--ink-2); letter-spacing: 0; }
+.practice { margin: 13px 0 4px; padding: 12px 14px; background: var(--mist); border-radius: 6px; border-left: 4px solid var(--lamp); font: 420 .95em/1.4 var(--ui); }
+.practice b { display: block; font-size: .9em; color: var(--action); margin-bottom: 3px; }
+.entry-actions { display: flex; flex-wrap: wrap; column-gap: 22px; align-items: center; margin-top: 3px; }
+.reflection blockquote { font-style: normal; line-height: 1.48; margin: 0; }
+.reflection cite { margin: 10px 0 4px; font-size: max(14px, .8em); }
+.reflection cite b { color: var(--ink); }
+.source-note { border-top: 1px solid var(--line); padding-top: 16px; color: var(--ink-2); font: 400 14px/1.5 var(--ui); }
+.unavailable { padding: 20px 0; }
+.unavailable > p { margin: 10px 0; }
+.reflection .scrim { font: 400 16px/1.4 var(--ui); }
+@media (max-width: 365px) {
+  .entry-actions { column-gap: 14px; }
+  .saved-toggle, .entry-actions button { font-size: 14px; }
+  .preview-bridge { width: 23%; }
+  .read .page { padding-inline: var(--pad); }
+}
+
 /* Map */
 .mapped { height: 100%; display: flex; flex-direction: column; }
 .map-screen { flex: 1; position: relative; min-height: 0; }
@@ -342,7 +382,8 @@ h2 { font-size: 15px; font-weight: 700; padding: 20px var(--pad) 6px; }
 .check[aria-pressed='true'] span { color: var(--ink-2); text-decoration: line-through; }
 .steps li + li { border-top: 1px solid var(--line); }
 .steps.edit li { display: flex; align-items: center; }
-.steps.edit input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; outline: none; }
+.steps.edit input, .steps.edit textarea { flex: 1; min-width: 0; min-height: 46px; border: 0; background: none; }
+.steps.edit textarea { padding: 11px 2px; field-sizing: content; resize: vertical; }
 .steps.edit .icon-btn:disabled { opacity: 0.35; }
 
 /* Five week grid */

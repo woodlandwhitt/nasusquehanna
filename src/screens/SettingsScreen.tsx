@@ -54,7 +54,7 @@ export function SettingsScreen({ now }: { now: Date }) {
       <section>
         <h2>Alerts</h2>
         <SwitchRow label="New and changed meetings" hint="Checks the area list a few times a day, even when the app is closed." on={v.newMeetings} onChange={(newMeetings) => void updateSettings({ newMeetings })} />
-        <SwitchRow label="Daily reading" hint="One nudge a day to read and sit for a minute." on={v.daily} onChange={(daily) => void updateSettings({ daily })} />
+        <SwitchRow label="Daily reading" hint="One reminder for the readings, quotes and word of the day." on={v.daily} onChange={(daily) => void updateSettings({ daily })} />
         {v.daily && (
           <label className="set-row">
             <span className="set-label">Reading time</span>
@@ -94,7 +94,7 @@ export function SettingsScreen({ now }: { now: Date }) {
         <h2>Journal</h2>
         <SwitchRow label="Lock the journal" hint="Asks for your fingerprint, face or phone PIN. Locks again when you leave the app." on={v.lock} onChange={(lock) => void setLock(lock)} />
         <button className="set-row" onClick={() => void backUp()}>
-          <span><span className="set-label">Save a backup</span><span className="set-hint">Notes, goals, check-ins, saved meetings and people to call, in one file. Anyone with the file can read it.</span></span>
+          <span><span className="set-label">Save a backup</span><span className="set-hint">Notes, goals, check-ins, saved meetings, reflections and people to call, in one file. Anyone with the file can read it.</span></span>
           <Upload size={18} aria-hidden />
         </button>
         <button className="set-row" onClick={() => file.current?.click()}>

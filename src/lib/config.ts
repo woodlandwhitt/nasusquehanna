@@ -18,3 +18,6 @@ export const MAP_STYLE = {
   light: 'https://tiles.openfreemap.org/styles/positron',
   dark: 'https://tiles.openfreemap.org/styles/dark',
 };
+
+/** Public dated reading endpoint advertised by the SPAD page. */
+export const SPAD_BY_DATE = SPAD_URL + 'wp-json/naws-spad/v1/reading?date=';

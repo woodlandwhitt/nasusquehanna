@@ -6,15 +6,18 @@ An Android app for finding NA meetings in the Susquehanna Area: Harford and Ceci
 
 ## What it does
 
-- **Today**: clean time and the next key tag, your next meeting, goals, the day's readings, and people to call.
+- **Today**: clean time and the next key tag, your next meeting, goals, the word of the day, the day's readings, and people to call.
 - **Help now**: the helpline, your call list, meetings starting soon, and guided help for a craving, in one place.
 - **Meetings**: by day or the whole week, as a list or a map, with search, filters, closest first, saved meetings, and meetings added in the last 30 days. Check in when you get there.
 - **Readings**: A Spiritual Principle a Day and Just for Today, with adjustable text size.
+- **Reflections** lets you read or listen to a word of the day, a related philosopher’s quote and a short excerpt from *Living Clean*. Tap the word on Today or go to Readings → Reflections. Save and search favorites, write about any item or make the suggested activity a goal for today.
 - **Meditate**: guided sessions, breathing rhythms, a daily thought and a silent timer, with an optional voice and background sounds.
 - **Journal**: notes with writing prompts, goals (daily, number or checklist), and a log of the meetings you went to. It can be locked with the phone's fingerprint, face or PIN.
 - **Alerts**: before saved meetings, when a meeting is added or a saved one changes, a daily reading, daily goals, and clean time milestones.
 
-The meeting list, journal and meditations work offline. The app also saves the day's two NA readings in the background, so they are usually there without a signal too.
+The word, philosophy quote, suggested activity, saved reflections, meeting list, journal and meditations work offline. When connected, the app loads the *Living Clean* quote and tries to save tomorrow’s as well. Its first lookup needs a connection. The two full NA readings also load in the background.
+
+The selections change with your phone’s local date. The 36 word and philosophy pairs and 37 *Living Clean* selections rotate independently. Bookmarks are accessible in Readings even when the journal is locked. Backups include your bookmarks, along with any notes and goals you made.
 
 Notes, goals and everything else personal stay on the phone. Uninstalling the app erases them, so use Settings, Save a backup first.
 
@@ -24,10 +27,12 @@ Notes, goals and everything else personal stay on the phone. Uninstalling the ap
 | --- | --- |
 | Meetings | The Free State Region's BMLT server, the same feed susqna.org uses |
 | Just for Today, Spiritual Principle a Day | Loaded live from jft.na.org and spad.na.org |
-| Meditations and journal prompts | Written for this app; not NA literature |
+| *Living Clean* quotes | Short passages credited to the book in the [NA daily readings](https://na.org/daily-meditations/spad/), checked against the printed date and chapter |
+| Philosophy quotes | [Editions and attributions](docs/sources.md) |
+| Words, activities, meditations and journal prompts | Written for this app |
 | Map | OpenFreeMap and OpenStreetMap |
 
-The two readings are copyright NA World Services, Inc. Their text is not stored in this repository, and it should stay that way.
+The NA readings and *Living Clean* excerpts are copyright NA World Services, Inc. Keep their text out of this repository. The word, suggested activity, journal prompts and philosophy quotes are independent of NA literature.
 
 This is an independent app. It is not an official product of NA World Services or the Susquehanna Area.
 
@@ -63,6 +68,7 @@ Then add these under Settings, Secrets and variables, Actions: `KEYSTORE_BASE64`
 
 - `src/lib/config.ts`: the meeting server, area number, helpline and links
 - `src/screens/`: the tabs, the map and settings
+- `src/lib/daily.ts` and `src/lib/livingClean.ts` hold daily word pairs and dated reference lookups
 - `src/lib/journal.ts`: notes, goals and the meeting log
 - `src/lib/sessions.ts`: the meditation scripts and breathing rhythms
 - `src/lib/sound.ts`: background sounds, made on the phone

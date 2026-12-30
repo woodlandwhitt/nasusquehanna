@@ -4,7 +4,7 @@ import { Sheet } from './Sheet';
 import { DayGrid } from './DayGrid';
 import { toLocalDate } from '../lib/clean';
 import { GOAL_IDEAS, addDaysIso, blankGoal, goalStatus, habitDays, streak, type Goal, type GoalKind, type GoalSource } from '../lib/journal';
-import { bumpGoal, deleteGoal, saveGoal, tickHabit, tickStep, useStore } from '../lib/store';
+import { bumpGoal, deleteGoal, saveGoal, tickHabit, tickStep, toast, useStore } from '../lib/store';
 
 const longDate = (iso: string) => toLocalDate(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -92,7 +92,7 @@ const SOURCES: { id: GoalSource; label: string }[] = [
   { id: 'meditation', label: 'Meditations' },
 ];
 
-function GoalForm({ start, isNew, today, onClose }: { start: Goal; isNew: boolean; today: string; onClose: () => void }) {
+export function GoalForm({ start, isNew, today, onClose }: { start: Goal; isNew: boolean; today: string; onClose: () => void }) {
   const [g, setG] = useState(start);
   const [step, setStep] = useState('');
   const edit = (patch: Partial<Goal>) => setG({ ...g, ...patch });
@@ -101,6 +101,7 @@ function GoalForm({ start, isNew, today, onClose }: { start: Goal; isNew: boolea
   const addStep = () => { if (step.trim()) { edit({ steps: pending }); setStep(''); } };
   const save = async () => {
     await saveGoal({ ...g, title: g.title.trim(), why: g.why.trim(), steps: pending });
+    if (isNew) toast('Goal saved in Journal');
     onClose();
   };
   return (
@@ -132,7 +133,7 @@ function GoalForm({ start, isNew, today, onClose }: { start: Goal; isNew: boolea
           <ul className="steps edit">
             {g.steps.map((x, i) => (
               <li key={i}>
-                <input aria-label={`Step ${i + 1}`} value={x.text} onChange={(e) => edit({ steps: g.steps.map((y, k) => (k === i ? { ...y, text: e.target.value } : y)) })} />
+                <textarea rows={2} aria-label={`Step ${i + 1}`} value={x.text} onChange={(e) => edit({ steps: g.steps.map((y, k) => (k === i ? { ...y, text: e.target.value } : y)) })} />
                 <button className="icon-btn" aria-label={`Remove ${x.text}`} onClick={() => edit({ steps: g.steps.filter((_, k) => k !== i) })}><X size={18} aria-hidden /></button>
               </li>
             ))}

@@ -5,8 +5,10 @@ import { mergeKnown, parseFeed } from './bmlt';
 import { decodeSaved, getHtml, getJson } from './http';
 import { parseReading, readingDay } from './readings';
 import { todayIso } from './clean';
+import { readBookmark, type Reflection } from './daily';
+import { fetchLivingClean, livingDate } from './livingClean';
 import type { Format, Known, Meeting, Reading, Saved, Settings } from './types';
-import { blankNote, newId, type Goal, type Note, type Person, type Sitting, type Visit } from './journal';
+import { addDaysIso, blankNote, newId, type Goal, type Note, type Person, type Sitting, type Visit } from './journal';
 import { ensurePermission, hasPermission, syncAlerts } from './notify';
 
 export type ReadingKey = 'jft' | 'spad';
@@ -26,6 +28,8 @@ export interface State {
   clean: string;
   welcomed: boolean;
   readings: Record<ReadingKey, ReadingSlot>;
+  livingClean: { day: string; item: Reflection | null; status: ReadingSlot['status'] };
+  bookmarks: Reflection[];
   notes: Note[];
   goals: Goal[];
   visits: Visit[];
@@ -37,7 +41,7 @@ export interface State {
 }
 
 /** Everything the person made themselves, which is also what a backup holds. */
-export const MINE = ['notes', 'goals', 'visits', 'sittings', 'people'] as const;
+export const MINE = ['notes', 'goals', 'visits', 'sittings', 'people', 'bookmarks'] as const;
 export type Mine = Pick<State, (typeof MINE)[number]>;
 
 const emptySlot = (): ReadingSlot => ({ day: '', reading: null, status: 'idle' });
@@ -55,6 +59,8 @@ let state: State = {
   clean: '',
   welcomed: false,
   readings: { jft: emptySlot(), spad: emptySlot() },
+  livingClean: { day: '', item: null, status: 'idle' },
+  bookmarks: [],
   notes: [],
   goals: [],
   visits: [],
@@ -134,12 +140,12 @@ export async function init() {
   }
 }
 
-const readingFailed = () => state.readings.jft.status === 'error' || state.readings.spad.status === 'error';
+const readingFailed = () => [state.readings.jft, state.readings.spad, state.livingClean].some((s) => s.status === 'error');
 
 /** Loads whatever is missing or out of date. */
 async function catchUp() {
   const stale = state.failed || Date.now() - state.updated > 60 * 60_000;
-  await Promise.all([stale ? refresh() : null, loadReading('jft'), loadReading('spad')]);
+  await Promise.all([stale ? refresh() : null, loadReading('jft'), loadReading('spad'), loadLivingClean()]);
 }
 
 /** Called when the app comes back to the front. */
@@ -281,6 +287,17 @@ export function deletePerson(p: Person) {
 
 export const setUnlocked = (unlocked: boolean) => set({ unlocked });
 
+export async function toggleBookmark(item: Reflection) {
+  const add = () => put('bookmarks', upsert(state.bookmarks, item));
+  if (state.bookmarks.some((b) => b.id === item.id)) {
+    await put('bookmarks', without(state.bookmarks, item.id));
+    toast('Removed from saved reflections', () => void add());
+  } else {
+    await add();
+    toast('Saved to reflections');
+  }
+}
+
 /** Adds a backup to what is here. Where both have the same item, the newer note or the backup's copy wins. */
 export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean?: string }) {
   const notes = [...state.notes];
@@ -295,6 +312,7 @@ export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean
   set({ saved, clean: state.clean || b.clean || '' });
   await Promise.all([
     put('notes', notes), put('goals', merge(state.goals, b.goals)), put('people', merge(state.people, b.people)),
+    put('bookmarks', merge(state.bookmarks, b.bookmarks?.slice().reverse())),
     put('visits', byDate(merge(state.visits, b.visits))), put('sittings', byDate(merge(state.sittings, b.sittings))),
     save('saved', saved), save('clean', state.clean),
   ]);
@@ -302,6 +320,41 @@ export async function restore(b: Partial<Mine> & { saved?: State['saved']; clean
 }
 
 const READING_URLS: Record<ReadingKey, string> = { jft: JFT_URL, spad: SPAD_URL };
+
+// Use the local day for expiration, the source date for attribution.
+async function excerptFor(day: string) {
+  const key = 'reading.living.' + day;
+  const id = 'living:' + livingDate(day);
+  const cached = readBookmark(await load(key, null));
+  if (cached?.id === id) return cached;
+  const item = await fetchLivingClean(day);
+  await save(key, item).catch(() => {}); // A full cache shouldn't prevent reading.
+  return item;
+}
+
+const pending = new Map<string, Promise<Reflection>>();
+function getExcerpt(day: string) {
+  const active = pending.get(day);
+  if (active) return active;
+  const request = excerptFor(day).finally(() => pending.delete(day));
+  pending.set(day, request);
+  return request;
+}
+
+export async function loadLivingClean() {
+  const day = todayIso();
+  const slot = state.livingClean;
+  if (slot.day === day && slot.status === 'loading') return;
+  if (slot.day !== day || !slot.item) {
+    set({ livingClean: { day, item: null, status: 'loading' } });
+    const item = await getExcerpt(day).catch(() => null);
+    if (day !== state.livingClean.day) return;
+    set({ livingClean: { day, item, status: item ? 'ready' : 'error' } });
+    if (!item) return;
+  }
+  // A failed prefetch must never block today's page. Retry on resume or reconnect.
+  void getExcerpt(addDaysIso(day, 1)).catch(() => {});
+}
 
 /**
  * Today's page. na.org sometimes answers with another day's, so pages are kept by the
